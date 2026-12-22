@@ -1,0 +1,5 @@
+* text=auto eol=lf
+# What git archive leaves out is no part of the kit: furb carries the rest, byte for byte.
+/.* export-ignore
+/README.md export-ignore
+/LICENSE export-ignore
