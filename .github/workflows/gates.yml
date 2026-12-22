@@ -1,0 +1,56 @@
+name: gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The commit of furb that the kit is proven on. Move it when the kit needs a newer engine.
+  FURB: "79f31492f74fdc6c2cad74710ece98c831db2164"
+  UV_VERSION: "0.14.0"
+
+jobs:
+  suite:
+    # The suite of the kit reads its word from the build of furb, so the kit takes its place in a checkout of furb
+    # before that build, as furb takes it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: uael/furb
+          ref: ${{ env.FURB }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: kit
+          persist-credentials: false
+      - run: |
+          rm -r .agents/skills/mcp
+          mkdir .agents/skills/mcp
+          git -C kit archive HEAD | tar -x -C .agents/skills/mcp
+          rm -rf kit
+          git add -A .agents/skills/mcp
+      - uses: ./.github/actions/setup
+      # The form and the types that furb asks of each file. The kit is not at the commit of its pin here.
+      - run: git ls-files -z .agents/skills/mcp | xargs -0 uv run --no-sync pre-commit run --show-diff-on-failure --files
+        env:
+          SKIP: pins,paths
+          UV_NO_SYNC: "1"
+      # The kit runs its process on uv. Its packages come here, before a test with a bound of 30 seconds waits on them.
+      - run: uv sync --script .agents/skills/mcp/world/process.py
+        env:
+          UV_NO_CACHE: "false"
+      # The wall of the engine is a law of furb alone.
+      - run: >-
+          uv run --no-sync pytest -q --no-cov .agents/skills/mcp tests/test_hygiene.py
+          --deselect tests/test_hygiene.py::test_the_engine_fits_the_window_it_is_meant_to_be_read_in
